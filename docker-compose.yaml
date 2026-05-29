@@ -33,6 +33,18 @@ services:
        condition: service_healthy
       mlflow:
        condition: service_healthy
+  worker:
+   build: worker/
+   environment:
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI}
+   depends_on:
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+
+
 volumes:
   mlflow_data:
 
