@@ -26,10 +26,16 @@ async def submit_job(   file:UploadFile=File(...),
 async def get_job_status(job_id:str):
     if job_id not in fake_job_db:
         raise HTTPException(status_code=404,detail="Job Not Found!")
-    job=fake_job_db[job_id]
-    if job["status"]!="SUCCESS":
+    return fake_job_db[job_id]
+
+@app.get("/jobs/{job_id}/results")
+async def get_job_results(job_id:str):
+     if job_id not in fake_job_db:
+        raise HTTPException(status_code=404, detail="Job not found")
+     job=fake_job_db[job_id]
+     if job["status"]!="SUCCESS":
         raise HTTPException(status_code=400,detail="Job is not finished yet!")
-    return {
+     return {
         "job_id": job_id,
         "best_model_name": "Mock_RandomForest",
         "best_model_score": 0.95,
