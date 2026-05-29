@@ -3,7 +3,7 @@ from typing import Literal
 import uuid
 from datetime import timedelta,datetime
 
-app=FastAPI("AutoML platform API")
+app=FastAPI(title="AutoML platform API")
 fake_job_db={}
 
 
@@ -13,8 +13,8 @@ async def submit_job(   file:UploadFile=File(...),
     task_type:Literal['Classification','Regression']=Form(...),
     time_budget_seconds:int=Form(...,gt=0,le=3600)
     ):
-    job_id=str(uuid.uui4())
-    fake_job_db[fake_job_db]-{
+    job_id=str(uuid.uuid4())
+    fake_job_db[job_id]={
         "job_id":job_id,
         "status":"PENDING",
         "starttime":datetime.utcnow().isoformat(),
@@ -27,7 +27,7 @@ async def get_job_status(job_id:str):
     if job_id not in fake_job_db:
         raise HTTPException(status_code=404,detail="Job Not Found!")
     job=fake_job_db[job_id]
-    if fake_job_db["status"]!="SUCCESS":
+    if job["status"]!="SUCCESS":
         raise HTTPException(status_code=400,detail="Job is not finished yet!")
     return {
         "job_id": job_id,
