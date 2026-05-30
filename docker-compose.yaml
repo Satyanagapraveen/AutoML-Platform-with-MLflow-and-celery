@@ -25,28 +25,35 @@ services:
       retries: 5
       start_period: 60s
   api:
-    build : api/
+    build: ./api
     ports:
       - "${API_PORT}:8000"
+    volumes:
+      - shared_data:/app/shared
     depends_on:
-      redis:
-       condition: service_healthy
-      mlflow:
-       condition: service_healthy
-  worker:
-   build: worker/
-   environment:
-      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
-      - MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI}
-   depends_on:
       redis:
         condition: service_healthy
       mlflow:
         condition: service_healthy
 
+  worker:
+    build: ./worker
+    environment:
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI}
+    volumes:
+      - shared_data:/app/shared
+      - ./output:/app/output
+    depends_on:
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
 
 volumes:
   mlflow_data:
+  shared_data:
+
 
     
 
