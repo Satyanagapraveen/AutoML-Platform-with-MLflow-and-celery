@@ -10,6 +10,7 @@ from sklearn.pipeline import Pipeline
 import matplotlib.pyplot as plt
 import shap
 from sklearn.inspection import permutation_importance
+import shutil
 
 OUTPUT_BASE_DIR = "/app/output"
 os.makedirs(OUTPUT_BASE_DIR, exist_ok=True)
@@ -71,7 +72,7 @@ def process_automl_job(self, job_id: str, file_path: str, target_column: str, ta
             "FAILED", "error": f"Model training failed: {str(e)}"}
         
         # ---------------------------------------------------------
-        # NEW PHASE 5 CODE: ARTIFACT GENERATION
+        #  ARTIFACT GENERATION
         # ---------------------------------------------------------
         
         # 5. Extract Best Results for MLflow
@@ -123,7 +124,7 @@ def process_automl_job(self, job_id: str, file_path: str, target_column: str, ta
             
         mlflow.log_artifact(model_path) # Send a copy to the Logbook
         # ---------------------------------------------------------
-        # NEW PHASE 5 CODE: AI EXPLAINABILITY & HTML REPORT
+        #  AI EXPLAINABILITY & HTML REPORT
         # ---------------------------------------------------------
         
       # 8. Feature Importance Plot (Requirement 10)
@@ -236,6 +237,85 @@ def process_automl_job(self, job_id: str, file_path: str, target_column: str, ta
         with open(html_path, "w") as f:
             f.write(html_content)
         mlflow.log_artifact(html_path)
+        # ---------------------------------------------------------
+        #: DEPLOYMENT PACKAGE (Requirement 13)
+        # ---------------------------------------------------------
+        print("[WORKER] Generating Deployment Package...")
+        try:
+            deploy_dir = os.path.join(job_output_dir, "deployment")
+            os.makedirs(deploy_dir, exist_ok=True)
+            
+            # 1. Copy the model (Requirement 13a)
+            deploy_model_path = os.path.join(deploy_dir, "model.pkl")
+            shutil.copyfile(model_path, deploy_model_path)
+            
+            # 2. Generate requirements.txt (Requirement 13c)
+            req_content = """fastapi==0.110.0
+uvicorn==0.29.0
+pandas==2.2.1
+scikit-learn==1.4.1.post1
+flaml[automl]==2.1.2
+xgboost==1.7.6
+pydantic
+"""
+            with open(os.path.join(deploy_dir, "requirements.txt"), "w") as f:
+                f.write(req_content)
+                
+            # 3. Generate Dockerfile (Requirement 13d)
+            dockerfile_content = """FROM python:3.10-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+"""
+            with open(os.path.join(deploy_dir, "Dockerfile"), "w") as f:
+                f.write(dockerfile_content)
+                
+            # 4. Generate main.py API (Requirement 13b)
+            # We extract the expected columns so the API knows what JSON to accept
+            feature_columns = list(X.columns)
+            
+            main_py_content = f"""import pickle
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+app = FastAPI(title="AutoML Prediction API")
+
+# Load the frozen model on startup
+with open("model.pkl", "rb") as f:
+    model = pickle.load(f)
+
+# The exact features the model was trained on
+EXPECTED_FEATURES = {feature_columns}
+
+@app.post("/predict")
+async def predict(payload: dict):
+    try:
+        # Validate input
+        for feature in EXPECTED_FEATURES:
+            if feature not in payload:
+                raise HTTPException(status_code=400, detail=f"Missing required feature: {{feature}}")
+                
+        # Convert JSON payload to DataFrame
+        df = pd.DataFrame([payload])
+        
+        # Make prediction
+        prediction = model.predict(df)
+        
+        return {{"prediction": float(prediction[0]) if prediction.dtype.kind in 'biufc' else str(prediction[0])}}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+"""
+            with open(os.path.join(deploy_dir, "main.py"), "w") as f:
+                f.write(main_py_content)
+                
+            print("[WORKER] Deployment package generated successfully.")
+            
+        except Exception as e:
+            print(f"[WORKER] Warning - Could not generate deployment package: {e}")
 
         print(f"[WORKER] Job {job_id} complete. Best model: {best_model_name}")        
         return {
