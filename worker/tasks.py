@@ -162,7 +162,18 @@ def process_automl_job(self, job_id: str, file_path: str, target_column: str, ta
                 # Fallback for Ensembles (Stacking/Voting)
                 print("[WORKER] Using model-agnostic SHAP explainer for ensemble...")
                 background = shap.sample(X, 10) if len(X) > 10 else X
-                explainer = shap.KernelExplainer(automl.predict, background)
+                
+                # --- NEW BUFFER FUNCTION ---
+                def safe_predict(data):
+                    import pandas as pd
+                    # SHAP sometimes strips column names. We put them back.
+                    if not isinstance(data, pd.DataFrame):
+                        data = pd.DataFrame(data, columns=X.columns)
+                    return automl.predict(data)
+                # ---------------------------
+                
+                # Pass the buffer function to SHAP instead of the raw model
+                explainer = shap.KernelExplainer(safe_predict, background)
                 shap_values = explainer.shap_values(X)
                 
             if isinstance(shap_values, list) and len(shap_values) >= 2:
