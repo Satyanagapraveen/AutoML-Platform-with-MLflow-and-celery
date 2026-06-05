@@ -5,6 +5,7 @@ from typing import Literal
 import uuid
 from celery import Celery
 from celery.result import AsyncResult
+from celery_app import celery_app
 
 app = FastAPI(title="AutoML Platform API")
 
